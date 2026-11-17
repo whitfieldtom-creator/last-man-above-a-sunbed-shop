@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { isBonusTeamFixture } from "@/lib/bonus";
+import { refreshFixtureResults } from "@/lib/fixtures";
 
 // If a selected Predictor fixture has since become postponed, swap it for a
 // fresh pending fixture from the same game week that isn't already selected.
@@ -41,4 +42,43 @@ export async function replacePostponedPredictorFixtures(gameWeekId: number): Pro
   }
 
   return { replaced, picksCleared };
+}
+
+// The pre-deadline postponement check. Postponements are announced all week,
+// but the weekly pull only sees what is known on Tuesday — in week 9 three of
+// the five Predictor games were called off after that and nobody noticed
+// until they scored 0. This re-reads the open week's fixtures from the API
+// (a postponed game comes back with strStatus "PST"; the separate
+// strPostponed field says "no" even then, so it is not used) and swaps any
+// postponed Predictor game for a fresh one, clearing its picks so players
+// re-enter that one. Meant to run a few times on Thursday/Friday before the
+// Friday 12:00 deadline; does nothing once the deadline has passed (a game
+// can't fairly be swapped after kick-off) and is safe to run repeatedly.
+export async function checkPostponementsBeforeDeadline({ now = new Date(), gameWeekId }: { now?: Date; gameWeekId?: number } = {}) {
+  // Normally the active run's latest open week; gameWeekId lets a test point it at a specific one.
+  const gameWeek = gameWeekId
+    ? await prisma.gameWeek.findUnique({ where: { id: gameWeekId } })
+    : await prisma.gameWeek.findFirst({
+        where: { run: { endedAt: null }, status: { in: ["open", "locked"] } },
+        orderBy: { weekNumber: "desc" },
+      });
+  if (!gameWeek) return { skipped: "no open game week" as const };
+  if (now > gameWeek.pickDeadline) return { skipped: "pick deadline already passed" as const, weekNumber: gameWeek.weekNumber };
+
+  const postponedBefore = await prisma.fixture.count({ where: { gameWeekId: gameWeek.id, result: "postponed" } });
+
+  // Re-sync every still-pending fixture, not just the Predictor five — a
+  // replacement must itself be checked, or we could swap a postponed game
+  // for another postponed game.
+  await refreshFixtureResults(gameWeek.id);
+
+  const postponedAfter = await prisma.fixture.count({ where: { gameWeekId: gameWeek.id, result: "postponed" } });
+  const { replaced, picksCleared } = await replacePostponedPredictorFixtures(gameWeek.id);
+
+  return {
+    weekNumber: gameWeek.weekNumber,
+    newlyPostponed: postponedAfter - postponedBefore,
+    predictorReplaced: replaced,
+    picksCleared,
+  };
 }

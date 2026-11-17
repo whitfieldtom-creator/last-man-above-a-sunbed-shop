@@ -1,0 +1,8 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "deploy": {
+    "startCommand": "node scripts/trigger-cron.mjs check-postponed",
+    "cronSchedule": "0 7,10,18 * * 4,5",
+    "restartPolicyType": "NEVER"
+  }
+}

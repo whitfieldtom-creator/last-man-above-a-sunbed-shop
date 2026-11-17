@@ -3,13 +3,14 @@
 //
 //   node scripts/trigger-cron.mjs friday-report
 //   node scripts/trigger-cron.mjs settle-and-pull
+//   node scripts/trigger-cron.mjs check-postponed
 //
 // Needs APP_URL and CRON_SECRET in the environment. Both endpoints are
 // idempotent (reportSentAt / the settle checks), so running more often than
 // strictly needed is safe. Exits non-zero on failure so Railway marks the run
 // as failed instead of silently succeeding.
 
-const ALLOWED = new Set(["friday-report", "settle-and-pull"]);
+const ALLOWED = new Set(["friday-report", "settle-and-pull", "check-postponed"]);
 const job = process.argv[2];
 const { APP_URL, CRON_SECRET } = process.env;
 

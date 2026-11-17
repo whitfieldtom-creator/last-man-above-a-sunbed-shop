@@ -1,0 +1,28 @@
+name: Check for postponed Predictor games
+
+on:
+  schedule:
+    # Postponements are announced through the week but the Tuesday pull only
+    # sees what is known then. These re-check the open week before the Friday
+    # 12:00 UK deadline (11:00 UTC in BST, 12:00 UTC in GMT) and swap any
+    # postponed Predictor game for a fresh one. Several chances because GitHub
+    # Actions scheduled runs for this repo are often late or dropped; the
+    # endpoint is idempotent and does nothing once the deadline has passed.
+    - cron: "0 17 * * 4"
+    - cron: "30 18 * * 4"
+    - cron: "30 7 * * 5"
+    - cron: "0 9 * * 5"
+    - cron: "30 10 * * 5"
+  workflow_dispatch: {}
+
+jobs:
+  check-postponed:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call check-postponed endpoint
+        run: |
+          curl --fail-with-body --max-time 280 -X POST "${APP_URL}/api/cron/check-postponed" \
+            -H "Authorization: Bearer ${CRON_SECRET}"
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
