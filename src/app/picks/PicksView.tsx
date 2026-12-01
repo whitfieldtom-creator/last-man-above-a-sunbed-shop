@@ -1,5 +1,6 @@
 import Link from "next/link";
 import BonusBanner from "../BonusBanner";
+import { CUP_COMPETITION, CUP_SCORING_NOTE } from "@/lib/competitions";
 
 const LEAGUE_ABBREVIATIONS: Record<string, string> = {
   "Premier League": "PL",
@@ -20,6 +21,7 @@ export type PicksViewData = {
     homeTeam: string;
     awayTeam: string;
     isBonus: boolean;
+    isCup: boolean;
     rows: { playerId: number; playerName: string; pick: string | null }[];
   }[];
 };
@@ -91,6 +93,7 @@ export default function PicksView({ weekNumber, lmsSkipped, leagues, lmsRows, pr
           {predictorFixtures.map((fixture) => (
             <div key={fixture.id} className={fixture.isBonus ? "panel bonus-block" : "panel"}>
               {fixture.isBonus && <BonusBanner />}
+              {fixture.isCup && <p className="cup-tag">{CUP_COMPETITION}</p>}
               <p style={{ margin: "0 0 0.4rem", fontWeight: 600, textAlign: fixture.isBonus ? "center" : "left" }}>
                 {fixture.homeTeam} v {fixture.awayTeam}
               </p>
@@ -106,6 +109,8 @@ export default function PicksView({ weekNumber, lmsSkipped, leagues, lmsRows, pr
           ))}
         </div>
       </section>
+
+      {predictorFixtures.some((f) => f.isCup) && <p className="text-faint">{CUP_SCORING_NOTE}</p>}
 
       <p style={{ marginTop: "1.25rem" }}>
         <Link href="/menu" className="link-btn">

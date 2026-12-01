@@ -6,8 +6,9 @@ import Link from "next/link";
 import BonusBanner from "../BonusBanner";
 import DerbyNotice from "../DerbyNotice";
 import { predictsDerbyWin } from "@/lib/bonus";
+import { CUP_COMPETITION, CUP_SCORING_NOTE } from "@/lib/competitions";
 
-type FixtureRow = { predictorFixtureId: number; homeTeam: string; awayTeam: string; isBonus: boolean };
+type FixtureRow = { predictorFixtureId: number; homeTeam: string; awayTeam: string; isBonus: boolean; isCup: boolean };
 type Score = { homeScore: number; awayScore: number };
 
 export default function PredictorPickForm({
@@ -112,16 +113,23 @@ export default function PredictorPickForm({
               <span style={{ flex: 1 }}>{fixture.awayTeam}</span>
             </div>
           );
+          const cupTag = fixture.isCup && <p className="cup-tag">{CUP_COMPETITION}</p>;
           return fixture.isBonus ? (
             <div key={fixture.predictorFixtureId} className="bonus-block">
               <BonusBanner />
+              {cupTag}
               {row}
             </div>
           ) : (
-            <div key={fixture.predictorFixtureId}>{row}</div>
+            <div key={fixture.predictorFixtureId}>
+              {cupTag}
+              {row}
+            </div>
           );
         })}
       </div>
+
+      {fixtures.some((f) => f.isCup) && <p className="text-faint">{CUP_SCORING_NOTE}</p>}
 
       {error && <p className="text-danger">{error}</p>}
 

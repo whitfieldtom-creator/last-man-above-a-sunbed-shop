@@ -458,6 +458,17 @@ p {
   color: var(--text-faint);
 }
 
+/* Small competition label on FA Cup games in the Score Predictor */
+.cup-tag {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--text-muted);
+  margin: 0 0 0.25rem;
+}
+
 /* FAQ accordion */
 .faq-item {
   background: var(--panel-bg);

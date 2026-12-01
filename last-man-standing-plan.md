@@ -207,4 +207,8 @@ Sticking with **v1** (free) rather than v2 (Premium-only, ~€9/month) — verif
 
 **Settlement job (Tuesday, before pulling new fixtures)** — re-sync each still-pending stored fixture with `lookupevent.php?id={idEvent}` (one call per fixture, paced; fixtures that already resolved are skipped, so a retry is cheap). It does not depend on any round pointer. A fixture still `"NS"` (or a postponed/cancelled status) at settlement time = no result per the rules in section 2.
 
+**Rearranged games** (found 1 Dec 2026): a postponed game that gets a new date keeps its `idEvent`. As `external_id` is unique, the pull stores the later week's copy as `{idEvent}#{gameWeekId}` and leaves the original week's row untouched; `sportsDbEventId()` strips the suffix for API lookups. Previously the upsert overwrote the old week's result and the game never appeared in the new week.
+
+**FA Cup** (added 1 Dec 2026): TheSportsDB league id `4482`, pulled with the four leagues and **Score Predictor only**. It is stored as a `League` row (created by the pull, no migration) but is never an LMS league — no lives, no LMS columns (`LMS_LEAGUE_WHERE`, `src/lib/competitions.ts`) — and it has no effect on whether LMS is skipped. Cup games join the random Predictor pool, including the bonus game when a bonus team is playing. The API gives the score **after extra time** (a shootout stays a draw: `PEN` with level scores) and no separate 90-minute score, so predictions are judged on that; the app says so on the Predictor and everyone's-picks screens and in the FAQ.
+
 **Season string**: TheSportsDB wants `"2026-2027"` format — the year football's August kickoff falls in, and the year after.

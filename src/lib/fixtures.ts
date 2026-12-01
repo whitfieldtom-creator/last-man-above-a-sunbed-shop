@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { getEventsOnDay, lookupEvent, type SportsDbEvent } from "@/lib/sportsdb";
 import { isBonusTeamFixture } from "@/lib/bonus";
+import { CUP_COMPETITION } from "@/lib/competitions";
 
 // See last-man-standing-plan.md section 11.
 const LEAGUE_SPORTSDB_IDS: Record<string, string> = {
@@ -8,6 +9,7 @@ const LEAGUE_SPORTSDB_IDS: Record<string, string> = {
   Championship: "4329",
   "League One": "4396",
   "League Two": "4397",
+  [CUP_COMPETITION]: "4482",
 };
 
 const FINISHED_STATUSES = new Set(["FT", "AET", "PEN"]);
@@ -45,6 +47,26 @@ function mapEventStatus(event: SportsDbEvent): {
   return { result: "pending", homeScore: null, awayScore: null };
 }
 
+// A rearranged game keeps its TheSportsDB id, but externalId is unique per
+// row, so the copy for the later week is stored as "<id>#<gameWeekId>".
+const REARRANGED_MARK = "#";
+
+// The id to ask TheSportsDB about, whatever we stored it as.
+export function sportsDbEventId(externalId: string): string {
+  return externalId.split(REARRANGED_MARK)[0];
+}
+
+// The externalId this game week should use for an event. If the plain id
+// already belongs to another week, that row is that week's record (typically
+// "postponed", and possibly with picks against it), so it is left alone and
+// this week gets its own row. Before this, the upsert overwrote the old week's
+// result and the game silently never appeared in the new week (found with
+// Peterborough v Oxford, postponed 14 Nov and rearranged to 5 Dec).
+async function externalIdForWeek(eventId: string, gameWeekId: number): Promise<string> {
+  const existing = await prisma.fixture.findUnique({ where: { externalId: eventId }, select: { gameWeekId: true } });
+  return existing && existing.gameWeekId !== gameWeekId ? `${eventId}${REARRANGED_MARK}${gameWeekId}` : eventId;
+}
+
 // Gap between pull requests — 2.5s keeps us under the free key's 30/min
 // (a personal key has headroom to spare, so this only costs ~40s a week).
 const PULL_PACING_MS = 2500;
@@ -66,7 +88,9 @@ function datesInWindow(windowStart: Date, windowEnd: Date): string[] {
 // created or updated.
 export async function pullFixturesForGameWeek(gameWeekId: number): Promise<number> {
   const gameWeek = await prisma.gameWeek.findUniqueOrThrow({ where: { id: gameWeekId } });
-  const leagues = await prisma.league.findMany();
+  // Created on first use rather than by hand (see competitions.ts).
+  await prisma.league.upsert({ where: { name: CUP_COMPETITION }, update: {}, create: { name: CUP_COMPETITION } });
+  const leagues = await prisma.league.findMany({ orderBy: { id: "asc" } });
   const dates = datesInWindow(gameWeek.windowStart, gameWeek.windowEnd);
 
   let count = 0;
@@ -106,8 +130,9 @@ export async function pullFixturesForGameWeek(gameWeekId: number): Promise<numbe
 
     for (const event of events) {
       const { result, homeScore, awayScore } = mapEventStatus(event);
+      const externalId = await externalIdForWeek(event.idEvent, gameWeek.id);
       await prisma.fixture.upsert({
-        where: { externalId: event.idEvent },
+        where: { externalId },
         update: { result, homeScore, awayScore },
         create: {
           gameWeekId: gameWeek.id,
@@ -115,7 +140,7 @@ export async function pullFixturesForGameWeek(gameWeekId: number): Promise<numbe
           homeTeam: event.strHomeTeam,
           awayTeam: event.strAwayTeam,
           kickoffTime: new Date(`${event.strTimestamp}Z`),
-          externalId: event.idEvent,
+          externalId,
           result,
           homeScore,
           awayScore,
@@ -148,7 +173,7 @@ export async function refreshFixtureResults(gameWeekId: number): Promise<void> {
     // self-inflicting one.
     await new Promise((resolve) => setTimeout(resolve, 2500));
 
-    const event = await lookupEvent(fixture.externalId);
+    const event = await lookupEvent(sportsDbEventId(fixture.externalId));
     if (!event) continue;
 
     const { result, homeScore, awayScore } = mapEventStatus(event);

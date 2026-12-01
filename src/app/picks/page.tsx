@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentGameWeek, getCurrentPlayer } from "@/lib/session";
 import PicksView, { type PicksViewData } from "./PicksView";
+import { CUP_COMPETITION, LMS_LEAGUE_WHERE } from "@/lib/competitions";
 
 // Everyone's LMS picks and Predictor scorelines for the current game week.
 // Hidden until the pick deadline has passed, and — because the current game
@@ -18,13 +19,13 @@ export default async function EveryonesPicksPage() {
   if (!gameWeek || new Date() <= gameWeek.pickDeadline) redirect("/menu");
 
   const [leagues, players, lives, lmsPicks, predictorFixtures] = await Promise.all([
-    prisma.league.findMany({ orderBy: { id: "asc" } }),
+    prisma.league.findMany({ where: LMS_LEAGUE_WHERE, orderBy: { id: "asc" } }),
     prisma.player.findMany({ orderBy: { id: "asc" } }),
     prisma.playerLeagueLife.findMany({ where: { runId: gameWeek.runId } }),
     prisma.lmsPick.findMany({ where: { gameWeekId: gameWeek.id } }),
     prisma.predictorFixture.findMany({
       where: { gameWeekId: gameWeek.id },
-      include: { fixture: true, predictorPicks: true },
+      include: { fixture: { include: { league: true } }, predictorPicks: true },
       orderBy: { fixture: { kickoffTime: "asc" } },
     }),
   ]);
@@ -53,6 +54,7 @@ export default async function EveryonesPicksPage() {
       homeTeam: pf.fixture.homeTeam,
       awayTeam: pf.fixture.awayTeam,
       isBonus: pf.isBonus,
+      isCup: pf.fixture.league.name === CUP_COMPETITION,
       rows: players.map((p) => {
         const pick = pf.predictorPicks.find((x) => x.playerId === p.id);
         return {

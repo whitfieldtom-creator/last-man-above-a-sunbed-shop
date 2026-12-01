@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { LMS_LEAGUE_WHERE } from "@/lib/competitions";
 
 // Screen 5: Results / leaderboard — LMS run status + Predictor points table.
 // See last-man-standing-plan.md section 3 and section 6 for the lives rule.
@@ -20,7 +21,7 @@ export default async function ResultsPage() {
 
   // Per-league life status (section 6) — fixed league order via league id,
   // same order every player is seeded into (see prisma/seed.ts).
-  const leagues = await prisma.league.findMany({ orderBy: { id: "asc" } });
+  const leagues = await prisma.league.findMany({ where: LMS_LEAGUE_WHERE, orderBy: { id: "asc" } });
   const leagueLives = activeRun
     ? await prisma.playerLeagueLife.findMany({ where: { runId: activeRun.id } })
     : [];

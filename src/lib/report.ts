@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { CUP_COMPETITION, LMS_LEAGUE_WHERE } from "@/lib/competitions";
 
 // Builds the Friday-deadline report email body — see last-man-standing-plan.md
 // section 6b. HTML tables: renders properly in the email client, and an HTML
@@ -26,7 +27,7 @@ export async function buildFridayReportEmail(gameWeekId: number) {
   const gameWeek = await prisma.gameWeek.findUniqueOrThrow({
     where: { id: gameWeekId },
     include: {
-      predictorFixtures: { include: { fixture: true }, orderBy: { fixture: { kickoffTime: "asc" } } },
+      predictorFixtures: { include: { fixture: { include: { league: true } } }, orderBy: { fixture: { kickoffTime: "asc" } } },
     },
   });
 
@@ -36,7 +37,7 @@ export async function buildFridayReportEmail(gameWeekId: number) {
   // Fixed column order regardless of which leagues had fixtures this week —
   // seeded in this exact order (see prisma/seed.ts), so ordering by id gives
   // Premier League, Championship, League One, League Two every time.
-  const leagues = await prisma.league.findMany({ orderBy: { id: "asc" } });
+  const leagues = await prisma.league.findMany({ where: LMS_LEAGUE_WHERE, orderBy: { id: "asc" } });
   const players = await prisma.player.findMany({ orderBy: { id: "asc" } });
 
   const lmsPicks = await prisma.lmsPick.findMany({ where: { gameWeekId } });
@@ -61,7 +62,10 @@ export async function buildFridayReportEmail(gameWeekId: number) {
     [
       "Player",
       ...gameWeek.predictorFixtures.map(
-        (pf) => `${pf.isBonus ? "BIG MONEY BONUS (x2): " : ""}${pf.fixture.homeTeam} v ${pf.fixture.awayTeam}`
+        (pf) =>
+          `${pf.isBonus ? "BIG MONEY BONUS (x2): " : ""}${pf.fixture.homeTeam} v ${pf.fixture.awayTeam}${
+            pf.fixture.league.name === CUP_COMPETITION ? ` (${CUP_COMPETITION})` : ""
+          }`
       ),
     ],
     players.map((player) => [

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentGameWeek, getCurrentPlayer } from "@/lib/session";
 import PredictorPickForm from "./PredictorPickForm";
+import { CUP_COMPETITION } from "@/lib/competitions";
 
 // Screen 4: Score Predictor — same 5 fixtures for every player.
 // See last-man-standing-plan.md section 3.
@@ -28,7 +29,7 @@ export default async function PredictorPickPage() {
 
   const predictorFixtures = await prisma.predictorFixture.findMany({
     where: { gameWeekId: gameWeek.id },
-    include: { fixture: true },
+    include: { fixture: { include: { league: true } } },
     orderBy: { fixture: { kickoffTime: "asc" } },
   });
 
@@ -50,6 +51,7 @@ export default async function PredictorPickPage() {
           homeTeam: pf.fixture.homeTeam,
           awayTeam: pf.fixture.awayTeam,
           isBonus: pf.isBonus,
+          isCup: pf.fixture.league.name === CUP_COMPETITION,
         }))}
         existingPicks={existingPicks}
         deadlineIso={gameWeek.pickDeadline.toISOString()}

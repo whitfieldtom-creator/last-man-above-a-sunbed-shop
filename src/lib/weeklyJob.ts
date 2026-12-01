@@ -3,6 +3,7 @@ import { pullFixturesForGameWeek, refreshFixtureResults, selectPredictorFixtures
 import { refreshLmsSkipFlag, settleLmsGameWeek } from "@/lib/lms";
 import { settlePredictorGameWeek } from "@/lib/predictor";
 import { replacePostponedPredictorFixtures } from "@/lib/predictorFixtures";
+import { LMS_LEAGUE_WHERE } from "@/lib/competitions";
 
 // A Fri-Mon window is 4 days, pulled every Tuesday (7-day cadence) — by the
 // time next Tuesday's job runs, this window's Monday has always already
@@ -43,7 +44,10 @@ async function getOrCreateActiveRun() {
   const lastRun = await prisma.run.findFirst({ orderBy: { runNumber: "desc" } });
   const run = await prisma.run.create({ data: { runNumber: (lastRun?.runNumber ?? 0) + 1 } });
 
-  const [players, leagues] = await Promise.all([prisma.player.findMany(), prisma.league.findMany()]);
+  const [players, leagues] = await Promise.all([
+    prisma.player.findMany(),
+    prisma.league.findMany({ where: LMS_LEAGUE_WHERE }),
+  ]);
   await prisma.runEntry.createMany({
     data: players.map((player) => ({ runId: run.id, playerId: player.id })),
   });
