@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Image from "next/image";
 import { Teko, IBM_Plex_Sans, IBM_Plex_Mono, Bangers } from "next/font/google";
 import "./globals.css";
@@ -32,6 +32,13 @@ const bangers = Bangers({
 export const metadata: Metadata = {
   title: "Last Man Above A Sunbed Shop",
   description: "Last Man Standing + Score Predictor",
+  icons: { apple: "/apple-touch-icon.png" },
+  // What iPhones use when the game is added to the Home Screen.
+  appleWebApp: { capable: true, title: "Sunbed Shop", statusBarStyle: "black" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0b1210",
 };
 
 // The header/ticker query the DB on every request.

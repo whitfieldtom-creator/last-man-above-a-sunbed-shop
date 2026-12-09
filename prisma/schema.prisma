@@ -24,6 +24,27 @@ model Player {
   predictorPicks    PredictorPick[]
   playerLeagueLives PlayerLeagueLife[]
   winToStayIns      WinToStayIn[]
+  pushSubscriptions PushSubscription[]
+}
+
+// One row per phone/browser that has turned on notifications: the address the
+// browser's push service gave us, plus the keys needed to encrypt to it. A
+// player can have several (phone + laptop). Removed when the player turns
+// notifications off, or when the push service says the address is gone.
+model PushSubscription {
+  id           Int       @id @default(autoincrement())
+  playerId     Int
+  endpoint     String    @unique
+  p256dh       String
+  auth         String
+  userAgent    String?
+  createdAt    DateTime  @default(now())
+  lastSentAt   DateTime?
+  failureCount Int       @default(0)
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId])
 }
 
 // A single manually-managed "title belt" shown on the leaderboard — not tied
@@ -84,6 +105,9 @@ model GameWeek {
   // Deliberately separate from `status` — a "skipped" status hides the
   // whole week (Predictor included), which isn't wanted here.
   lmsSkipped Boolean @default(false)
+  // Set when the Friday 8am reminder notifications have gone out for this
+  // week — the claim that stops a second trigger sending them twice.
+  reminderSentAt DateTime?
 
   run               Run                @relation(fields: [runId], references: [id])
   fixtures          Fixture[]

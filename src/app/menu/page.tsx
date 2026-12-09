@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentGameWeek, getCurrentPlayer } from "@/lib/session";
 import Faq from "./Faq";
+import NotificationSettings from "./NotificationSettings";
 
 // Screen 2: branch — "Make picks" (or "View my picks" once locked) / "View
 // leaderboard". See last-man-standing-plan.md section 3.
@@ -37,6 +38,7 @@ export default async function MenuPage() {
           </Link>
         )}
       </div>
+      <NotificationSettings />
       <Faq />
     </main>
   );

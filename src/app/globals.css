@@ -458,6 +458,15 @@ p {
   color: var(--text-faint);
 }
 
+/* Numbered steps in the "add to Home Screen" help (Friday reminders panel) */
+.notify-steps {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
 /* Small competition label on FA Cup games in the Score Predictor */
 .cup-tag {
   font-family: var(--font-mono);

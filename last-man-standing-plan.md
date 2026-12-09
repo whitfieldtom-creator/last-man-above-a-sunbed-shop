@@ -148,6 +148,17 @@ Once picks lock (Friday 12:00 UK), send a report email showing everyone's picks 
 ## 6c. Win To Stay In
 A title belt shown on the results leaderboard, current holder Kev (set 28 Sep 2026). It isn't tied to any in-app rule — there's no automatic condition that changes it. Whoever's running the pool tells Claude Code who the new holder is whenever it changes in real life, and that's applied directly to the database (`WinToStayIn`, a single-row table). No admin UI, matching section 8.
 
+## 6d. Friday reminder notifications (added 9 Dec 2026)
+Real phone notifications (web push), opt-in per device from a "Friday reminders" panel on the menu screen (`NotificationSettings` / `NotificationView`).
+
+- **What it sends:** one notification at 8am UK time on deadline day — "Picks close at 12pm today. You still need to make [your Last Man Standing picks / your Predictor scores]" — only to players who have something left to do (LMS skipped, eliminated, or no pickable team left in a league are all taken into account; see `pickStatuses` in `src/lib/fridayReminder.ts`). Players who are done get nothing. Tapping it opens `/menu`.
+- **Timing / once only:** `/api/cron/friday-reminder` is triggered several times on Friday morning (`railway.friday-reminder.json`: `0 7,8,9,10 * * 5`; `.github/workflows/friday-reminder.yml` as a backup). `reminderDecision()` (`src/lib/reminder.ts`) sends at the first trigger at or after 8am *UK* time (so 07:00Z in summer, 08:00Z in winter), never within 30 minutes of the deadline, and the week is claimed atomically via `GameWeek.reminderSentAt` so two triggers can't both send. If every send fails (e.g. wrong keys) the claim is released so a later trigger retries.
+- **Devices:** `PushSubscription` rows (endpoint + keys), one per phone/browser; deleted when the push service says the address is gone (404/410) or after 5 consecutive failures, and when the player turns reminders off. Re-saving the same device re-points it at whoever is signed in.
+- **Setup needed in Railway:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (the public site URL — it is sent to push services inside the signed request, so it is deliberately not a personal email). The browser fetches the public key from `/api/push/key` at runtime, so nothing is baked into the build.
+- **Android / desktop:** works straight from the browser after the player taps Allow. **iPhone:** Apple only allows web push for sites added to the Home Screen (iOS 16.4+), so in a Safari tab the panel shows the Add to Home Screen steps instead of the button (`manifest.ts`, icons in `public/`, `public/sw.js`). A Home Screen app has its own cookie jar, so iPhone players choose their name and passcode again inside it (the sign-in cookie lasts 30 days).
+- **"Send me a test"** button (`/api/push/test`) sends a notification to the player's own devices, so it can be checked before Friday.
+- **Not covered by automated tests:** actual delivery to a real phone (needs a device); everything up to the encrypted, signed request, and the job's selection/claim/cleanup logic, is tested.
+
 ## 7. Scoring — Score Predictor
 - 1 point: correct result (home win / away win / draw) but wrong scoreline
 - 3 points: exact scoreline (total — not stacked on top of the 1)

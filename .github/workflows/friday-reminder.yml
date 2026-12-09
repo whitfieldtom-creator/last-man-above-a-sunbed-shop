@@ -1,0 +1,26 @@
+name: Friday 8am reminder notifications
+
+on:
+  schedule:
+    # 8am UK time is 07:00 UTC in summer (BST) and 08:00 UTC in winter (GMT).
+    # The endpoint only sends at the first trigger at or after 8am UK, so both
+    # are listed, plus later catch-ups because GitHub scheduled runs for this
+    # repo are often late or dropped. It stops sending 30 minutes before the
+    # pick deadline, and sends at most once a week.
+    - cron: "0 7 * * 5"
+    - cron: "0 8 * * 5"
+    - cron: "30 9 * * 5"
+    - cron: "0 10 * * 5"
+  workflow_dispatch: {}
+
+jobs:
+  friday-reminder:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call friday-reminder endpoint
+        run: |
+          curl --fail-with-body --max-time 280 -X POST "${APP_URL}/api/cron/friday-reminder" \
+            -H "Authorization: Bearer ${CRON_SECRET}"
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
