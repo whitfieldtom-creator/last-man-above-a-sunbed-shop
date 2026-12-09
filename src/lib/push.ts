@@ -20,15 +20,26 @@ export type SendFn = (
 
 let configured = false;
 
+// Values pasted into Railway often arrive with a stray "NAME=" in front (the
+// whole line copied into the value box), surrounding quotes or spaces, any of
+// which make the key invalid. Strip them rather than failing.
+export function cleanEnvValue(name: string, raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  let value = raw.trim();
+  if (value.startsWith(`${name}=`)) value = value.slice(name.length + 1).trim();
+  value = value.replace(/^["']+|["']+$/g, "").trim();
+  return value || undefined;
+}
+
 export function vapidPublicKey(): string | null {
-  return process.env.VAPID_PUBLIC_KEY?.trim() || null;
+  return cleanEnvValue("VAPID_PUBLIC_KEY", process.env.VAPID_PUBLIC_KEY) ?? null;
 }
 
 function ensureConfigured() {
   if (configured) return;
-  const publicKey = process.env.VAPID_PUBLIC_KEY?.trim();
-  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
-  const subject = process.env.VAPID_SUBJECT?.trim();
+  const publicKey = cleanEnvValue("VAPID_PUBLIC_KEY", process.env.VAPID_PUBLIC_KEY);
+  const privateKey = cleanEnvValue("VAPID_PRIVATE_KEY", process.env.VAPID_PRIVATE_KEY);
+  const subject = cleanEnvValue("VAPID_SUBJECT", process.env.VAPID_SUBJECT);
   const missing = [
     !publicKey && "VAPID_PUBLIC_KEY",
     !privateKey && "VAPID_PRIVATE_KEY",
