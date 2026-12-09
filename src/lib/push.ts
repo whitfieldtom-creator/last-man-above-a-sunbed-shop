@@ -29,10 +29,15 @@ function ensureConfigured() {
   const publicKey = process.env.VAPID_PUBLIC_KEY?.trim();
   const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
   const subject = process.env.VAPID_SUBJECT?.trim();
-  if (!publicKey || !privateKey || !subject) {
-    throw new Error("Push notifications are not configured: set VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT");
+  const missing = [
+    !publicKey && "VAPID_PUBLIC_KEY",
+    !privateKey && "VAPID_PRIVATE_KEY",
+    !subject && "VAPID_SUBJECT",
+  ].filter(Boolean);
+  if (missing.length > 0) {
+    throw new Error(`The server is missing: ${missing.join(", ")}`);
   }
-  setVapidDetails(subject, publicKey, privateKey);
+  setVapidDetails(subject!, publicKey!, privateKey!);
   configured = true;
 }
 
@@ -42,6 +47,16 @@ export const defaultSend: SendFn = async (subscription, payload, options) => {
 };
 
 const MAX_FAILURES_BEFORE_DELETE = 5;
+
+// A short, secret-free description of why a send failed, for the "Send me a
+// test" button. Library validation errors (bad key format, bad subject) and
+// our own "missing variable" error are safe to show; for a rejection by the
+// phone's push service we give the status code.
+export function describeFailure(err: unknown): string {
+  const status = (err as { statusCode?: unknown } | null)?.statusCode;
+  if (typeof status === "number") return `the phone's notification service answered ${status}`;
+  return (err as Error | null)?.message?.slice(0, 160) || "unknown error";
+}
 
 function outcomeFor(err: unknown): SendOutcome {
   const status = (err as { statusCode?: unknown } | null)?.statusCode;
@@ -54,7 +69,7 @@ function outcomeFor(err: unknown): SendOutcome {
 export async function pushToSubscription(
   sub: StoredSubscription,
   payload: PushPayload,
-  options: { ttlSeconds: number; urgency?: "normal" | "high" },
+  options: { ttlSeconds: number; urgency?: "normal" | "high"; onError?: (reason: string) => void },
   send: SendFn = defaultSend
 ): Promise<SendOutcome> {
   let outcome: SendOutcome;
@@ -68,6 +83,7 @@ export async function pushToSubscription(
   } catch (err) {
     outcome = outcomeFor(err);
     if (outcome === "failed") console.error("push failed for subscription", sub.id, (err as Error)?.message);
+    options.onError?.(describeFailure(err));
   }
 
   if (outcome === "sent") {
@@ -87,11 +103,13 @@ export async function pushToPlayer(
   payload: PushPayload,
   options: { ttlSeconds: number; urgency?: "normal" | "high" },
   send: SendFn = defaultSend
-): Promise<{ devices: number; sent: number }> {
+): Promise<{ devices: number; sent: number; reasons: string[] }> {
   const subs = await prisma.pushSubscription.findMany({ where: { playerId } });
   let sent = 0;
+  const reasons: string[] = [];
   for (const sub of subs) {
-    if ((await pushToSubscription(sub, payload, options, send)) === "sent") sent++;
+    const outcome = await pushToSubscription(sub, payload, { ...options, onError: (r) => reasons.push(r) }, send);
+    if (outcome === "sent") sent++;
   }
-  return { devices: subs.length, sent };
+  return { devices: subs.length, sent, reasons };
 }
