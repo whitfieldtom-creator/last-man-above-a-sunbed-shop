@@ -11,13 +11,34 @@ function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+// A step that never answers would leave the button stuck on "Turning on…" with
+// no explanation, so every step that can hang gets a time limit and a message.
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
 async function saveToServer(subscription: PushSubscription) {
   const res = await fetch("/api/push/subscribe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ subscription: subscription.toJSON() }),
   });
-  if (!res.ok) throw new Error("Couldn't save your reminder settings");
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(`The game couldn't save this device (${body.error ?? res.status}). Try signing in again.`);
+  }
 }
 
 // The "Friday reminders" panel on the menu: works out what this device can
@@ -25,6 +46,7 @@ async function saveToServer(subscription: PushSubscription) {
 export default function NotificationSettings() {
   const [mode, setMode] = useState<NotificationMode>("loading");
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState<string | undefined>(undefined);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   useEffect(() => {
@@ -71,28 +93,46 @@ export default function NotificationSettings() {
   async function enable() {
     setBusy(true);
     setMessage(null);
+    setBusyLabel("Asking permission…");
     try {
       // Must be the first thing that happens after the tap, or iPhones refuse to show the prompt.
       const permission = await Notification.requestPermission();
-      if (permission !== "granted") {
-        setMode(permission === "denied" ? "denied" : "off");
+      if (permission === "denied") {
+        setMode("denied");
         return;
       }
-      const registration = await navigator.serviceWorker.ready;
+      if (permission !== "granted") {
+        setMessage({ kind: "error", text: "Notifications weren't allowed. Tap the button again and choose Allow." });
+        return;
+      }
+
+      setBusyLabel("Starting…");
+      const registration = await withTimeout(
+        navigator.serviceWorker.ready,
+        10_000,
+        "The notification helper didn't start. Close the game, reopen it and try again."
+      );
+
+      setBusyLabel("Setting up this device…");
       const keyRes = await fetch("/api/push/key");
-      if (!keyRes.ok) throw new Error("Notifications aren't set up on the server yet");
+      if (!keyRes.ok) throw new Error("Notifications aren't set up on the server yet.");
       const { publicKey } = (await keyRes.json()) as { publicKey: string };
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      });
+      const subscription = await withTimeout(
+        registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) }),
+        20_000,
+        "Your phone's notification service didn't answer. Check your connection and try again."
+      );
+
+      setBusyLabel("Saving…");
       await saveToServer(subscription);
       setMode("on");
       setMessage({ kind: "ok", text: "Done. Tap “Send me a test” to see what it looks like." });
     } catch (err) {
-      setMessage({ kind: "error", text: `Couldn't turn on reminders. ${(err as Error).message}` });
+      const e = err as Error;
+      setMessage({ kind: "error", text: `Couldn't turn on reminders. ${e.message}${e.name && e.name !== "Error" ? ` (${e.name})` : ""}` });
     } finally {
       setBusy(false);
+      setBusyLabel(undefined);
     }
   }
 
@@ -134,5 +174,5 @@ export default function NotificationSettings() {
     }
   }
 
-  return <NotificationView mode={mode} busy={busy} message={message} onEnable={enable} onDisable={disable} onTest={sendTest} />;
+  return <NotificationView mode={mode} busy={busy} busyLabel={busyLabel} message={message} onEnable={enable} onDisable={disable} onTest={sendTest} />;
 }

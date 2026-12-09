@@ -19,6 +19,7 @@ export default async function MenuPage() {
 
   return (
     <main>
+      <NotificationSettings />
       <Image src="/home-photo.jpg" alt="" width={1500} height={2000} sizes="320px" className="home-photo" priority />
       <p className="eyebrow">Screen 2</p>
       <h2>{player.name}</h2>
@@ -38,7 +39,6 @@ export default async function MenuPage() {
           </Link>
         )}
       </div>
-      <NotificationSettings />
       <Faq />
     </main>
   );

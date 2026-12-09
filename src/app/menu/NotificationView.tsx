@@ -15,6 +15,7 @@ export type NotificationMode =
 export default function NotificationView({
   mode,
   busy,
+  busyLabel,
   message,
   onEnable,
   onDisable,
@@ -22,13 +23,15 @@ export default function NotificationView({
 }: {
   mode: NotificationMode;
   busy: boolean;
+  // What the app is doing right now while busy, e.g. "Registering this device…".
+  busyLabel?: string;
   message: { kind: "ok" | "error"; text: string } | null;
   onEnable: () => void;
   onDisable: () => void;
   onTest: () => void;
 }) {
   return (
-    <section style={{ marginTop: "1.5rem" }}>
+    <section style={{ marginBottom: "1.5rem" }}>
       <p className="eyebrow">Friday reminders</p>
       <div className="panel stack">
         {mode === "loading" && <p className="text-muted" style={{ margin: 0 }}>Checking your device…</p>}
@@ -40,7 +43,7 @@ export default function NotificationView({
               all done, you won&apos;t hear from us.
             </p>
             <button type="button" className="btn btn-primary" onClick={onEnable} disabled={busy}>
-              {busy ? "Turning on…" : "Turn on Friday reminders"}
+              {busy ? (busyLabel ?? "Turning on…") : "Turn on Friday reminders"}
             </button>
           </>
         )}
