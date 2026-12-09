@@ -3,7 +3,8 @@ import { isAuthorizedCronRequest } from "@/lib/cronAuth";
 import { checkPostponementsBeforeDeadline } from "@/lib/predictorFixtures";
 
 // Run a few times on Thursday and Friday morning, before the pick deadline
-// (see railway.check-postponed.json and .github/workflows/check-postponed.yml).
+// (by the Railway cron service via scripts/trigger-cron.mjs auto — see plan section 6e —
+// with .github/workflows/check-postponed.yml as a backup).
 // Swaps any postponed Predictor game for a fresh one while players can still
 // predict it. Idempotent; does nothing after the deadline.
 export async function POST(request: NextRequest) {
