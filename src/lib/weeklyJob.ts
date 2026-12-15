@@ -4,38 +4,11 @@ import { refreshLmsSkipFlag, settleLmsGameWeek } from "@/lib/lms";
 import { settlePredictorGameWeek } from "@/lib/predictor";
 import { replacePostponedPredictorFixtures } from "@/lib/predictorFixtures";
 import { LMS_LEAGUE_WHERE } from "@/lib/competitions";
+import { nextWindowToPull, pickDeadlineFor } from "@/lib/gameWindows";
 
-// A Fri-Mon window is 4 days, pulled every Tuesday (7-day cadence) — by the
-// time next Tuesday's job runs, this window's Monday has always already
-// passed (windowEnd = Tuesday+6, next run = Tuesday+7), so unlike the old
-// Fri-Thu design this never lags a cycle behind. See last-man-standing-plan.md
-// sections 1 and 11.
-function nextFridayThroughMonday(referenceDate: Date): { windowStart: Date; windowEnd: Date } {
-  const today = new Date(Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), referenceDate.getUTCDate()));
-  const day = today.getUTCDay(); // 0=Sun..6=Sat, Fri=5
-  let daysUntilFriday = (5 - day + 7) % 7;
-  if (daysUntilFriday === 0) daysUntilFriday = 7; // if today IS Friday, use next week's
-
-  const windowStart = new Date(today);
-  windowStart.setUTCDate(windowStart.getUTCDate() + daysUntilFriday);
-
-  const windowEnd = new Date(windowStart);
-  windowEnd.setUTCDate(windowEnd.getUTCDate() + 3); // Monday
-  windowEnd.setUTCHours(23, 59, 59, 999);
-
-  return { windowStart, windowEnd };
-}
-
-// Midday UK time, expressed as UTC — handles BST/GMT without a timezone
-// library by asking Intl what the London wall-clock hour is at UTC noon.
-function ukNoonUtc(calendarDate: Date): Date {
-  const utcNoon = new Date(Date.UTC(calendarDate.getUTCFullYear(), calendarDate.getUTCMonth(), calendarDate.getUTCDate(), 12, 0, 0));
-  const londonHour = Number(
-    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hour12: false }).format(utcNoon)
-  );
-  const offsetHours = londonHour - 12;
-  return new Date(utcNoon.getTime() - offsetHours * 60 * 60 * 1000);
-}
+// Which days a game week covers, and when it closes, is decided in
+// gameWindows.ts: normally Friday to Monday, with Christmas played as three
+// shorter rounds. See last-man-standing-plan.md section 1.
 
 async function getOrCreateActiveRun() {
   const existing = await prisma.run.findFirst({ where: { endedAt: null }, orderBy: { runNumber: "desc" } });
@@ -72,19 +45,28 @@ async function getOrCreateGameWeek(runId: number, windowStart: Date, windowEnd: 
       weekNumber: (lastWeek?.weekNumber ?? 0) + 1,
       windowStart,
       windowEnd,
-      pickDeadline: ukNoonUtc(windowStart),
+      pickDeadline: pickDeadlineFor({ windowStart, windowEnd }),
     },
   });
 }
 
-// The full Tuesday job: settle whichever past game weeks have actually
-// finished, then pull the upcoming Fri-Mon window. Safe to call more than
-// once for the same Tuesday (idempotent) and safe to call after a missed
-// week or two (settles everything that's become due, oldest first).
-export async function runWeeklySettleAndPull(referenceDate = new Date()) {
+// The settle-and-pull job: settle whichever game weeks have actually finished,
+// then open the next one. Normally that is the Tuesday job, but over Christmas
+// it also runs on the Monday and Thursday mornings that follow a round. Safe to
+// call as often as you like (idempotent), and after a missed run (it settles
+// everything that has become due, oldest first).
+//
+// Only one week is ever open at a time. The next window is pulled only once
+// nothing else is waiting to be played or settled, and never while the open
+// week is a different one — otherwise two open weeks would fight over which is
+// "current" and players could lose their picks screen before the deadline.
+//
+// `options.runId` points the job at one specific run (used by tests); by
+// default it works on the active run.
+export async function runWeeklySettleAndPull(referenceDate = new Date(), options: { runId?: number } = {}) {
   const settledWeekIds: number[] = [];
 
-  const runForSettlement = await getOrCreateActiveRun();
+  const runForSettlement = options.runId ? await prisma.run.findUniqueOrThrow({ where: { id: options.runId } }) : await getOrCreateActiveRun();
 
   const duePastWeeks = await prisma.gameWeek.findMany({
     where: { runId: runForSettlement.id, status: { in: ["open", "locked"] }, windowEnd: { lt: referenceDate } },
@@ -108,8 +90,18 @@ export async function runWeeklySettleAndPull(referenceDate = new Date()) {
 
   // Settlement above may have just ended the run (down to 1 or 0 survivors),
   // so re-resolve the active run before pulling the upcoming window.
-  const runForPull = await getOrCreateActiveRun();
-  const { windowStart, windowEnd } = nextFridayThroughMonday(referenceDate);
+  const runForPull = options.runId ? await prisma.run.findUniqueOrThrow({ where: { id: options.runId } }) : await getOrCreateActiveRun();
+  const { windowStart, windowEnd } = nextWindowToPull(referenceDate);
+
+  const stillOpen = await prisma.gameWeek.findFirst({
+    where: { runId: runForPull.id, status: { in: ["open", "locked"] } },
+    orderBy: { weekNumber: "desc" },
+  });
+  if (stillOpen && stillOpen.windowStart.getTime() !== windowStart.getTime()) {
+    // A different week is still open (its games or its settlement are pending): wait.
+    return { settledWeekIds, pulledGameWeekId: null as number | null, pulledFixtureCount: 0, note: `week ${stillOpen.weekNumber} is still open` };
+  }
+
   const gameWeek = await getOrCreateGameWeek(runForPull.id, windowStart, windowEnd);
   const fixtureCount = await pullFixturesForGameWeek(gameWeek.id);
 
@@ -123,6 +115,8 @@ export async function runWeeklySettleAndPull(referenceDate = new Date()) {
     // see last-man-standing-plan.md section 2.
     await prisma.gameWeek.update({ where: { id: gameWeek.id }, data: { status: "skipped" } });
   } else {
+    // A retry can find fixtures for a week an earlier run marked as having none.
+    if (gameWeek.status === "skipped") await prisma.gameWeek.update({ where: { id: gameWeek.id }, data: { status: "open" } });
     await selectPredictorFixtures(gameWeek.id);
     // Catches a Predictor fixture that's already shown as postponed by pull
     // time (e.g. announced ahead of the week starting). A postponement that
@@ -134,7 +128,8 @@ export async function runWeeklySettleAndPull(referenceDate = new Date()) {
 
   return {
     settledWeekIds,
-    pulledGameWeekId: gameWeek.id,
+    pulledGameWeekId: gameWeek.id as number | null,
     pulledFixtureCount: fixtureCount,
+    note: undefined as string | undefined,
   };
 }

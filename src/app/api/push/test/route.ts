@@ -3,7 +3,7 @@ import { getPlayerIdFromRequest } from "@/lib/session";
 import { pushToPlayer } from "@/lib/push";
 
 // "Send me a test" — a notification to the signed-in player's own devices, so
-// they can see it works before relying on it on Friday.
+// they can see it works before relying on it.
 export async function POST(request: NextRequest) {
   const playerId = getPlayerIdFromRequest(request);
   if (!playerId) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
       playerId,
       {
         title: "Test notification",
-        body: "That's what your Friday reminder will look like.",
+        body: "That's what your pick reminder will look like.",
         url: "/menu",
         tag: "test",
       },

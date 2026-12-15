@@ -23,7 +23,19 @@ Why this works cleanly now: the window is only 4 days (Fri–Mon), settled the v
 
 **Smaller fixture pool, worth knowing**: the Predictor's "skip the week if fewer than 5 total fixtures" rule (section 2) will likely trigger somewhat more often now, since the pool it draws from is 4 days instead of the old 6 — especially around international breaks.
 
-- **Pick deadline**: midday Friday UK time (fixed cutoff, not tied to individual kickoff times) — covers both LMS and Predictor picks for that window
+**Christmas 2026/27 — three rounds instead of two** (added 15 Dec 2026; `src/lib/gameWindows.ts`). The Fri–Mon pattern would have played only two of the three real rounds in the holiday period and missed a full midweek round (Tue 29 / Wed 30 Dec, all four leagues), so the holiday is played as three shorter game weeks. Each still closes picks at 12:00 UK on the **first day of its window**, and each window ends on the day its last game is played so it can be settled the next morning (a player needs the last round's result before picking the next):
+
+| Round | Games | Window | Picks close | Pulled / opened | Settled |
+|---|---|---|---|---|---|
+| A | Sat 26, Sun 27 Dec | Fri 25 – Sun 27 Dec | Fri 25 Dec 12:00 (Christmas Day) | Tue 22 Dec | Mon 28 Dec morning |
+| B | Tue 29, Wed 30 Dec | Tue 29 – Wed 30 Dec | Tue 29 Dec 12:00 | Mon 28 Dec (as A is settled) | Thu 31 Dec morning |
+| C | Fri 1 – Sun 3 Jan | Fri 1 – Sun 3 Jan | Fri 1 Jan 12:00 | Thu 31 Dec (as B is settled) | Mon 4 Jan morning |
+
+After C the ordinary pattern resumes (Mon 4 Jan pulls Fri 8 – Mon 11 Jan: no Premier League/Championship games that weekend, so LMS is skipped; Predictor draws from League One, League Two and the 32-tie FA Cup third round). Checked against the fixture list: first kick-offs are 12:30 (26 Dec), 18:00 (29 Dec, nearly all 19:45) and 12:30 (1 Jan), all after the deadlines; the Premier League midweek round of Tue 5 – Thu 7 Jan is still not played in the game.
+
+**Rules the job now follows** (`runWeeklySettleAndPull`): settle whatever has finished; then open the next window — the first whose picks haven't closed yet (`nextWindowToPull`) — **but only if no other week is still open**. This keeps exactly one open week at a time (so a round's picks screen can't be replaced before its deadline) and means the job can safely run on any day: on an ordinary Monday or Thursday it does nothing. It is tested to give exactly the same windows as the old Friday-only rule for every ordinary Tuesday. LMS pot growth is per game week (4 points each), so the two extra rounds add 8 points to a run's pot. Calendar and sequencing are tested in `t_windows`-style checks and a full rehearsal of the holiday on a disposable run with real fixture data (see the 15 Dec 2026 work); to change the holiday windows, edit `HOLIDAY_WINDOWS` / `HOLIDAY_RANGE` in `src/lib/gameWindows.ts`.
+
+- **Pick deadline**: midday UK time on the window's first day — normally the Friday (fixed cutoff, not tied to individual kickoff times) — covers both LMS and Predictor picks for that window
 - Leagues: **Premier League, Championship, League One, League Two**
 
 ## 2. Postponed fixtures & thin weeks
@@ -151,7 +163,7 @@ A title belt shown on the results leaderboard, current holder Kev (set 28 Sep 20
 ## 6d. Friday reminder notifications (added 9 Dec 2026)
 Real phone notifications (web push), opt-in per device from a "Friday reminders" panel on the menu screen (`NotificationSettings` / `NotificationView`).
 
-- **What it sends:** one notification at 8am UK time on deadline day — "Picks close at 12pm today. You still need to make [your Last Man Standing picks / your Predictor scores]" — only to players who have something left to do (LMS skipped, eliminated, or no pickable team left in a league are all taken into account; see `pickStatuses` in `src/lib/fridayReminder.ts`). Players who are done get nothing. Tapping it opens `/menu`.
+- **What it sends:** one notification at 8am UK time on deadline day (a Friday, or Tue 29 Dec for Christmas round B) — "Picks close at 12pm today. You still need to make [your Last Man Standing picks / your Predictor scores]" — only to players who have something left to do (LMS skipped, eliminated, or no pickable team left in a league are all taken into account; see `pickStatuses` in `src/lib/fridayReminder.ts`). Players who are done get nothing. Tapping it opens `/menu`.
 - **Timing / once only:** `/api/cron/friday-reminder` is triggered several times on Friday morning (the Railway cron service, see 6e; `.github/workflows/friday-reminder.yml` as a backup). `reminderDecision()` (`src/lib/reminder.ts`) sends at the first trigger at or after 8am *UK* time (so 07:00Z in summer, 08:00Z in winter), never within 30 minutes of the deadline, and the week is claimed atomically via `GameWeek.reminderSentAt` so two triggers can't both send. If every send fails (e.g. wrong keys) the claim is released so a later trigger retries.
 - **Devices:** `PushSubscription` rows (endpoint + keys), one per phone/browser; deleted when the push service says the address is gone (404/410) or after 5 consecutive failures, and when the player turns reminders off. Re-saving the same device re-points it at whoever is signed in.
 - **Setup needed in Railway:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (the public site URL — it is sent to push services inside the signed request, so it is deliberately not a personal email). The browser fetches the public key from `/api/push/key` at runtime, so nothing is baked into the build.
@@ -163,12 +175,12 @@ Real phone notifications (web push), opt-in per device from a "Friday reminders"
 GitHub Actions scheduled runs for this repo are unreliable (often hours late, sometimes dropped), so the jobs are triggered by a single **Railway cron service** that runs a Node script. Railway's "config as code" (`railway.json`) is deprecated and no longer available to new services, so the service is configured **by hand in the Railway dashboard** (the earlier `railway.*.json` files were removed because nothing reads them).
 
 - **Service:** a second service from this same GitHub repo (it builds the repo but never serves anything).
-- **Settings → Cron Schedule:** `5 6-20 * * 2,4,5,6` (UTC: five past every hour from 06:00 to 20:00 on Tue, Thu, Fri, Sat).
+- **Settings → Cron Schedule:** `5 6-20 * * *` (UTC: five past every hour from 06:00 to 20:00, every day; changed from Tue/Thu/Fri/Sat on 15 Dec 2026 because picks no longer always close on a Friday).
 - **Settings → Deploy → Custom Start Command:** `node scripts/trigger-cron.mjs auto`. **Restart Policy:** Never.
 - **Variables:** `APP_URL` (the live site address) and `CRON_SECRET` (same as the web service).
-- **What each hourly run does** (`scripts/cron-schedule.mjs`, by UK day and hour): Tue 07/12/17 → `settle-and-pull`; Thu 17 → `check-postponed`; Fri → `friday-reminder` every run, `check-postponed` at 08 and 10, `friday-report` every run; Sat → `friday-report` (catch-up). Every endpoint is idempotent and guards its own timing server-side (reminder: first run at/after 8am UK and not within 30 min of the deadline; report: only once the deadline has passed; etc.), so an extra or late run is harmless.
+- **What each hourly run does** (`scripts/cron-schedule.mjs`, by UK day and hour): Mon/Tue/Thu at 07, 12, 17 → `settle-and-pull` (Tuesday is the usual day; Monday and Thursday settle the Christmas rounds that end on a Sunday and a Wednesday); every run, every day → `friday-reminder` and `friday-report` (each decides for itself whether a deadline is today or has just passed); 08, 10 and 17 every day → `check-postponed`. Every endpoint is idempotent and guards its own timing server-side (reminder: first run at/after 8am UK and not within 30 min of the deadline; report: only once the deadline has passed; etc.), so an extra or late run is harmless.
 - **Exit status:** the script runs every due job even if one fails, and exits non-zero if any failed so Railway shows the run as failed. Test without calling anything: `node scripts/trigger-cron.mjs auto --dry-run --at=2026-12-11T08:05:00Z`.
-- **Backups:** the GitHub Actions workflows (`weekly-settle.yml`, `friday-report.yml`, `check-postponed.yml`, `friday-reminder.yml`) are still in place and also call the same endpoints.
+- **Backups:** the GitHub Actions workflows (`weekly-settle.yml` also has Monday and Thursday triggers for the Christmas rounds) (`weekly-settle.yml`, `friday-report.yml`, `check-postponed.yml`, `friday-reminder.yml`) are still in place and also call the same endpoints.
 - The older Railway service named **curl** (a `curlimages/curl` container posting to the friday-report endpoint) was found failing on 4 Dec and the Friday reports were going out ~7h late via GitHub's catch-up run; the dispatcher replaces it.
 
 ## 7. Scoring — Score Predictor

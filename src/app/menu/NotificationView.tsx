@@ -1,6 +1,6 @@
 "use client";
 
-// What the "Friday reminders" panel shows in each situation. Pure display —
+// What the "Pick reminders" panel shows in each situation. Pure display —
 // the detection and the subscribing live in NotificationSettings — so every
 // state can be looked at on its own.
 export type NotificationMode =
@@ -32,18 +32,18 @@ export default function NotificationView({
 }) {
   return (
     <section style={{ marginBottom: "1.5rem" }}>
-      <p className="eyebrow">Friday reminders</p>
+      <p className="eyebrow">Pick reminders</p>
       <div className="panel stack">
         {mode === "loading" && <p className="text-muted" style={{ margin: 0 }}>Checking your device…</p>}
 
         {mode === "off" && (
           <>
             <p style={{ margin: 0 }}>
-              Get a notification on your phone at 8am on Fridays if you haven&apos;t made your picks yet. If you&apos;re
+              Get a notification on your phone at 8am on the day picks close (usually Friday) if you haven&apos;t made your picks yet. If you&apos;re
               all done, you won&apos;t hear from us.
             </p>
             <button type="button" className="btn btn-primary" onClick={onEnable} disabled={busy}>
-              {busy ? (busyLabel ?? "Turning on…") : "Turn on Friday reminders"}
+              {busy ? (busyLabel ?? "Turning on…") : "Turn on pick reminders"}
             </button>
           </>
         )}
@@ -51,7 +51,7 @@ export default function NotificationView({
         {mode === "on" && (
           <>
             <p style={{ margin: 0, color: "var(--accent-green)" }}>
-              Friday reminders are on for this device. You&apos;ll get one at 8am on Fridays if you still have picks to make.
+              Pick reminders are on for this device. You&apos;ll get one at 8am on the day picks close if you still have picks to make.
             </p>
             <div className="row" style={{ flexWrap: "wrap" }}>
               <button type="button" className="btn" onClick={onTest} disabled={busy}>
@@ -91,7 +91,7 @@ export default function NotificationView({
                 Open the game from its <strong>new icon on your Home Screen</strong> (not from Safari).
               </li>
               <li>
-                Choose your name and enter your passcode again, then tap <strong>Turn on Friday reminders</strong> on
+                Choose your name and enter your passcode again, then tap <strong>Turn on pick reminders</strong> on
                 this menu.
               </li>
             </ol>

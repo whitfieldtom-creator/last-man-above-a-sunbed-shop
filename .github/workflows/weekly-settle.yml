@@ -15,6 +15,12 @@ on:
     # if 06:00 gets dropped, this catches it the same day instead of the
     # week silently going unsettled until someone notices.
     - cron: "0 12 * * 2"
+    # Monday and Thursday mornings: Christmas is played as three rounds, and the
+    # rounds that end on a Sunday and a Wednesday need settling the next morning
+    # so the following round can open (see src/lib/gameWindows.ts). On an
+    # ordinary Monday or Thursday this does nothing.
+    - cron: "0 7 * * 1,4"
+    - cron: "0 12 * * 1,4"
   workflow_dispatch: {}
 
 jobs:

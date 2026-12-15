@@ -41,8 +41,8 @@ async function saveToServer(subscription: PushSubscription) {
   }
 }
 
-// The "Friday reminders" panel on the menu: works out what this device can
-// do, and lets the player turn the 8am Friday notification on or off.
+// The "Pick reminders" panel on the menu: works out what this device can
+// do, and lets the player turn the 8am deadline-day notification on or off.
 export default function NotificationSettings() {
   const [mode, setMode] = useState<NotificationMode>("loading");
   const [busy, setBusy] = useState(false);
