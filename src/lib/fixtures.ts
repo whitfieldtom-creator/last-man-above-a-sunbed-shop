@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { getEventsOnDay, lookupEvent, type SportsDbEvent } from "@/lib/sportsdb";
 import { isBonusTeamFixture } from "@/lib/bonus";
+import { balancedSelection } from "@/lib/predictorBalance";
 import { CUP_COMPETITION } from "@/lib/competitions";
 
 // See last-man-standing-plan.md section 11.
@@ -183,31 +184,49 @@ export async function refreshFixtureResults(gameWeekId: number): Promise<void> {
   }
 }
 
-// Randomly picks 5 of the game week's fixtures for the Score Predictor.
+// Picks 5 of the game week's fixtures for the Score Predictor.
 // Per section 2, skip if there aren't enough fixtures to fill 5 picks.
 //
 // One of the five is the weekly BIG MONEY BONUS GAME (worth double points):
-// a random fixture involving one of BONUS_TEAMS (src/lib/bonus.ts). If none
-// of those teams has a game this week, there simply isn't a bonus game and
-// all five are random as before.
+// a fixture involving one of BONUS_TEAMS (src/lib/bonus.ts). If none of those
+// teams has a game this week, there simply isn't a bonus game.
+//
+// The picks are random, but not independent from week to week: they are tipped
+// towards whichever competitions have had the fewest Predictor games so far
+// *this calendar month* (by the week's window start), so the mix evens out over
+// a month instead of drifting (see predictorBalance.ts). The FA Cup counts as
+// half a league. A new month starts from nothing.
 export async function selectPredictorFixtures(gameWeekId: number, count = 5) {
   const existing = await prisma.predictorFixture.findMany({ where: { gameWeekId } });
   if (existing.length > 0) return existing;
 
-  const fixtures = await prisma.fixture.findMany({ where: { gameWeekId } });
+  const gameWeek = await prisma.gameWeek.findUniqueOrThrow({ where: { id: gameWeekId }, select: { windowStart: true } });
+  const fixtures = await prisma.fixture.findMany({ where: { gameWeekId }, include: { league: { select: { name: true } } } });
   if (fixtures.length < count) return [];
 
-  function shuffle<T>(items: T[]): T[] {
-    return [...items].sort(() => Math.random() - 0.5);
-  }
+  // How many Predictor games each competition already has this month, in the other weeks.
+  const monthStart = new Date(Date.UTC(gameWeek.windowStart.getUTCFullYear(), gameWeek.windowStart.getUTCMonth(), 1));
+  const nextMonth = new Date(Date.UTC(gameWeek.windowStart.getUTCFullYear(), gameWeek.windowStart.getUTCMonth() + 1, 1));
+  const earlier = await prisma.predictorFixture.findMany({
+    where: { gameWeekId: { not: gameWeekId }, gameWeek: { windowStart: { gte: monthStart, lt: nextMonth } } },
+    select: { fixture: { select: { leagueId: true } } },
+  });
+  const monthCounts = new Map<number, number>();
+  for (const e of earlier) monthCounts.set(e.fixture.leagueId, (monthCounts.get(e.fixture.leagueId) ?? 0) + 1);
 
-  // A postponed game can't be the bonus (it would just be replaced).
-  const bonusFixture = shuffle(fixtures.filter((f) => f.result !== "postponed" && isBonusTeamFixture(f)))[0] ?? null;
-  const rest = shuffle(fixtures.filter((f) => f.id !== bonusFixture?.id)).slice(0, bonusFixture ? count - 1 : count);
-  const chosen = bonusFixture ? [bonusFixture, ...rest] : rest;
+  const nameOf = new Map(fixtures.map((x) => [x.leagueId, x.league.name]));
+  const weightOf = (leagueId: number) => (nameOf.get(leagueId) === CUP_COMPETITION ? 0.5 : 1);
+
+  const picks = balancedSelection(
+    fixtures.map((x) => ({ id: x.id, leagueId: x.leagueId, isBonusTeam: isBonusTeamFixture(x), postponed: x.result === "postponed" })),
+    monthCounts,
+    weightOf,
+    count
+  );
+  if (picks.length === 0) return [];
 
   await prisma.predictorFixture.createMany({
-    data: chosen.map((fixture) => ({ gameWeekId, fixtureId: fixture.id, isBonus: fixture.id === bonusFixture?.id })),
+    data: picks.map((p) => ({ gameWeekId, fixtureId: p.id, isBonus: p.isBonus })),
   });
 
   return prisma.predictorFixture.findMany({ where: { gameWeekId } });

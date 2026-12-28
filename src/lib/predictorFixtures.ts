@@ -30,8 +30,13 @@ export async function replacePostponedPredictorFixtures(gameWeekId: number): Pro
   let replaced = 0;
   for (const pf of postponed) {
     let replacement = pf.isBonus ? shuffled.find(isBonusTeamFixture) : undefined;
-    if (replacement) shuffled.splice(shuffled.indexOf(replacement), 1);
-    else replacement = shuffled.pop();
+    if (replacement) {
+      shuffled.splice(shuffled.indexOf(replacement), 1);
+    } else {
+      // Keep the competition mix intact: swap like for like where there is a like.
+      const sameCompetition = shuffled.findIndex((c) => c.leagueId === pf.fixture.leagueId);
+      replacement = sameCompetition >= 0 ? shuffled.splice(sameCompetition, 1)[0] : shuffled.pop();
+    }
     if (!replacement) break; // no non-postponed, unselected fixture left this week
 
     picksCleared += pf.predictorPicks.length;
