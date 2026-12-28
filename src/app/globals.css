@@ -478,6 +478,43 @@ p {
   margin: 0 0 0.25rem;
 }
 
+/* Vital Statistics (leaderboard): numbers right-aligned, a muted percentage beside each, and a share bar */
+.results-table .num {
+  text-align: right;
+}
+/* The Results / Vital Statistics switch at the top of the Results screen */
+.view-toggle {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem 0 0.25rem;
+}
+.view-toggle .btn {
+  flex: 1;
+  text-align: center;
+}
+.stat-bar-cell {
+  width: 40%;
+  min-width: 4rem;
+}
+.stat-bar {
+  display: block;
+  height: 0.5rem;
+  min-width: 2px;
+  border-radius: 3px;
+  background: var(--accent-green);
+}
+
+/* On a phone: tighter cells and no bar column, so the tables fit without sideways scrolling. */
+@media (max-width: 480px) {
+  .vital-stats .results-table th,
+  .vital-stats .results-table td {
+    padding: 0.4rem 0.4rem;
+  }
+  .vital-stats .stat-bar-cell {
+    display: none;
+  }
+}
+
 /* FAQ accordion */
 .faq-item {
   background: var(--panel-bg);
