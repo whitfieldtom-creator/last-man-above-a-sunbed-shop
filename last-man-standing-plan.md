@@ -212,6 +212,7 @@ The Predictor table runs continuously through the whole season, including play-o
 - Email: **Resend** free tier, plain HTTP call (section 6b)
 - Scheduler: GitHub Actions weekly cron (**Tuesday**, see section 1, plus **Friday** for the deadline report, section 6b) hitting backend endpoints
 - Hosting: **Railway** (hobby plan, ~$5/mo) — always-on, no sleep/cold-start, deploy via git push
+- Fonts: **bundled in the repo** (`src/app/fonts`, loaded with `next/font/local`; Teko, IBM Plex Sans, IBM Plex Mono, Bangers — all OFL, see the README there). They used to come from Google Fonts at build time; on 28 Dec 2026 a deploy failed with "module-not-found" in `ibm_plex_sans … module.css` because Google's servers didn't answer during the build (the old version kept running, but the update was blocked). With the fonts in the repo a build needs no external network.
 
 ## 11. Fixture data — TheSportsDB v1 integration detail (verified against the live API)
 Sticking with **v1** (free) rather than v2 (Premium-only, ~€9/month) — verified working for all four leagues, no need to pay.
